@@ -13,6 +13,7 @@ import {
   X,
   Users,
   Settings,
+  ScrollText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -37,8 +38,15 @@ const navigationGroups = [
   },
 ];
 
+// Shown only to administrators; the pages and APIs behind it also enforce the ADMIN role.
+const adminNavigationGroup = {
+  title: "ADMIN",
+  items: [{ name: "Activity Logs", href: "/dashboard/admin/activity-logs", icon: ScrollText }],
+};
+
 interface SidebarProps {
   collapsed: boolean;
+  isAdmin: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onToggleDesktop: () => void;
@@ -46,13 +54,14 @@ interface SidebarProps {
 
 interface SidebarContentProps {
   collapsed: boolean;
+  isAdmin: boolean;
   showDesktopToggle: boolean;
   onCloseMobile: () => void;
   onToggleDesktop: () => void;
 }
 
 // Responsive dashboard navigation with desktop collapse and mobile drawer modes.
-export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleDesktop }: SidebarProps) {
+export function Sidebar({ collapsed, isAdmin, mobileOpen, onCloseMobile, onToggleDesktop }: SidebarProps) {
   return (
     <>
       <aside
@@ -63,6 +72,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleDesktop 
       >
         <SidebarContent
           collapsed={collapsed}
+          isAdmin={isAdmin}
           showDesktopToggle
           onCloseMobile={onCloseMobile}
           onToggleDesktop={onToggleDesktop}
@@ -80,6 +90,7 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleDesktop 
           <aside className="relative flex h-full w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground shadow-2xl">
             <SidebarContent
               collapsed={false}
+              isAdmin={isAdmin}
               showDesktopToggle={false}
               onCloseMobile={onCloseMobile}
               onToggleDesktop={onToggleDesktop}
@@ -91,13 +102,9 @@ export function Sidebar({ collapsed, mobileOpen, onCloseMobile, onToggleDesktop 
   );
 }
 
-function SidebarContent({ collapsed, showDesktopToggle, onCloseMobile, onToggleDesktop }: SidebarContentProps) {
+function SidebarContent({ collapsed, isAdmin, showDesktopToggle, onCloseMobile, onToggleDesktop }: SidebarContentProps) {
   const pathname = usePathname();
-  const visibleGroups = navigationGroups
-    .map((group) => ({
-      ...group,
-      items: group.items,
-    }))
+  const visibleGroups = (isAdmin ? [...navigationGroups, adminNavigationGroup] : navigationGroups)
     .filter((group) => group.items.length > 0);
 
   return (

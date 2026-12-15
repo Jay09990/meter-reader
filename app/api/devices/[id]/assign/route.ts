@@ -7,6 +7,7 @@ import {
   validateThresholdPairs,
 } from "@/lib/device-field-parse";
 import { logApi } from "@/lib/api-log";
+import { diffFields, logActivity } from "@/lib/activity-log";
 import { CustomerCategory } from "@prisma/client";
 import { getGaScope, requireApiUser, unauthorizedResponse } from "@/lib/auth-api";
 
@@ -43,6 +44,7 @@ export async function PATCH(
     }
 
     let customerId = body.customerId || null;
+    let createdCustomer: { id: string; name: string; address: string | null; gaId: string } | null = null;
 
     // Support creating a customer on the fly (provisioning)
     if (body.provision) {
@@ -93,11 +95,14 @@ export async function PATCH(
           },
         });
         customerId = customer.id;
+        createdCustomer = customer;
       }
     }
 
+    let targetCustomerName: string | null = null;
     if (customerId) {
-      const customer = await db.customer.findFirst({ where: { id: customerId, ...(gaId ? { gaId } : {}) }, select: { id: true } });
+      const customer = await db.customer.findFirst({ where: { id: customerId, ...(gaId ? { gaId } : {}) }, select: { id: true, name: true } });
+      targetCustomerName = customer?.name ?? null;
       if (!customer) return NextResponse.json({ error: "Selected customer is outside your geographical area." }, { status: 403 });
     }
 
@@ -160,6 +165,47 @@ export async function PATCH(
     }
 
     logApi("PATCH /api/devices/[id]/assign → 200", { id: device.id, customerId: device.customerId });
+
+    if (createdCustomer) {
+      await logActivity(req, user, {
+        action: "CUSTOMER_CREATED",
+        description: `Created customer "${createdCustomer.name}" while adding meter ${device.deviceSerialNo}`,
+        entityType: "Customer",
+        entityId: createdCustomer.id,
+        metadata: { name: createdCustomer.name, address: createdCustomer.address, gaId: createdCustomer.gaId },
+      });
+    }
+    const changes = diffFields(foundDevice, device, [
+      "customerId", "category", "meterSerialNo", "latitude", "longitude",
+      "pressureUpperLimit", "pressureLowerLimit", "temperatureUpperLimit", "temperatureLowerLimit",
+      "consumptionUpperLimit", "consumptionLowerLimit", "batteryLowerLimit",
+    ]);
+    if (device.customerId && device.customerId !== foundDevice.customerId) {
+      await logActivity(req, user, {
+        action: "METER_ADDED",
+        description: `Added meter ${device.deviceSerialNo} to customer "${targetCustomerName ?? device.customerId}"`,
+        entityType: "Device",
+        entityId: device.id,
+        metadata: { deviceSerialNo: device.deviceSerialNo, customerId: device.customerId, customerName: targetCustomerName, changes },
+      });
+    } else if (!device.customerId && foundDevice.customerId) {
+      const previousCustomer = await db.customer.findUnique({ where: { id: foundDevice.customerId }, select: { name: true } });
+      await logActivity(req, user, {
+        action: "METER_DETACHED",
+        description: `Detached meter ${device.deviceSerialNo} from customer "${previousCustomer?.name ?? foundDevice.customerId}"`,
+        entityType: "Device",
+        entityId: device.id,
+        metadata: { deviceSerialNo: device.deviceSerialNo, previousCustomerId: foundDevice.customerId, previousCustomerName: previousCustomer?.name ?? null },
+      });
+    } else if (Object.keys(changes).length > 0) {
+      await logActivity(req, user, {
+        action: "METER_UPDATED",
+        description: `Edited meter ${device.deviceSerialNo} (${Object.keys(changes).join(", ")})`,
+        entityType: "Device",
+        entityId: device.id,
+        metadata: { deviceSerialNo: device.deviceSerialNo, changes },
+      });
+    }
     return NextResponse.json(device);
   } catch (err: unknown) {
     const message =

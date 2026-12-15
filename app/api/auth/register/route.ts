@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { hashPassword, makeRateLimitKey, createSession, setSessionCookie, takeRateLimit } from "@/lib/auth";
 import { isSameOriginRequest } from "@/lib/auth-api";
+import { logActivity } from "@/lib/activity-log";
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, USERNAME_MAX_LENGTH, validateRegistrationFields } from "@/lib/auth-validation";
 
 const MAX_REQUEST_BYTES = 4_096;
@@ -71,12 +72,18 @@ export async function POST(request: NextRequest) {
 
   try {
     const passwordHash = await hashPassword(input.password);
-    const token = await db.$transaction(async (transaction) => {
+    const { token, user } = await db.$transaction(async (transaction) => {
       const user = await transaction.user.create({
         data: { email, username, passwordHash, gaId: ga.id },
-        select: { id: true },
+        select: { id: true, username: true, role: true, gaId: true },
       });
-      return createSession(user.id, transaction);
+      return { token: await createSession(user.id, transaction), user };
+    });
+    await logActivity(request, user, {
+      action: "REGISTER",
+      description: `Registered account ${user.username}`,
+      entityType: "User",
+      entityId: user.id,
     });
     const response = NextResponse.json({ ok: true }, { status: 201 });
     setSessionCookie(response, token);

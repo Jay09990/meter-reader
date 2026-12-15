@@ -5,7 +5,7 @@ import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 
 // Client shell owns responsive sidebar state for the dashboard layout.
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({ children, isAdmin }: { children: React.ReactNode; isAdmin: boolean }) {
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -13,6 +13,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     <div className="h-dvh overflow-hidden bg-background text-foreground flex font-sans antialiased transition-colors">
       <Sidebar
         collapsed={desktopCollapsed}
+        isAdmin={isAdmin}
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         onToggleDesktop={() => setDesktopCollapsed((collapsed) => !collapsed)}

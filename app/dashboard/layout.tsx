@@ -14,7 +14,7 @@ export default async function DashboardLayout({
 
   return (
     <AutoRefreshProvider>
-      <DashboardShell>{children}</DashboardShell>
+      <DashboardShell isAdmin={user.role === "ADMIN"}>{children}</DashboardShell>
     </AutoRefreshProvider>
   );
 }

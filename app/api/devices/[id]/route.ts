@@ -8,8 +8,29 @@ import {
   validateThresholdPairs,
 } from "@/lib/device-field-parse";
 import { logApi } from "@/lib/api-log";
+import { diffFields, logActivity } from "@/lib/activity-log";
 import { CustomerCategory } from "@prisma/client";
 import { getGaScope, requireApiUser, unauthorizedResponse } from "@/lib/auth-api";
+
+const METER_AUDIT_FIELDS = [
+  "customerId",
+  "category",
+  "meterSerialNo",
+  "meterSize",
+  "firmwareVersion",
+  "hardwareVersion",
+  "deviceModel",
+  "configurationVersion",
+  "latitude",
+  "longitude",
+  "pressureUpperLimit",
+  "pressureLowerLimit",
+  "temperatureUpperLimit",
+  "temperatureLowerLimit",
+  "consumptionUpperLimit",
+  "consumptionLowerLimit",
+  "batteryLowerLimit",
+] as const;
 
 /**
  * PATCH /api/devices/[id] — post-provisioning update of identity/location/model
@@ -138,6 +159,16 @@ export async function PATCH(
     }
 
     logApi("PATCH /api/devices/[id] → 200", { id: device.id });
+    const changes = diffFields(foundDevice, device, METER_AUDIT_FIELDS);
+    if (Object.keys(changes).length > 0) {
+      await logActivity(req, user, {
+        action: "METER_UPDATED",
+        description: `Edited meter ${device.deviceSerialNo} (${Object.keys(changes).join(", ")})`,
+        entityType: "Device",
+        entityId: device.id,
+        metadata: { deviceSerialNo: device.deviceSerialNo, changes },
+      });
+    }
     return NextResponse.json(device);
   } catch (err: unknown) {
     const message =

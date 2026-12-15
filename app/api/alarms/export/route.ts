@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { db } from "@/lib/db";
 import { AlarmStatus, AlarmSeverity, AlarmType } from "@prisma/client";
 import { logApi } from "@/lib/api-log";
+import { logActivity } from "@/lib/activity-log";
 import { getGaScope, requireApiUser, unauthorizedResponse } from "@/lib/auth-api";
 
 export async function GET(req: NextRequest) {
@@ -65,6 +66,18 @@ export async function GET(req: NextRequest) {
     });
 
     logApi("GET /api/alarms/export → 200", { rows: alarms.length });
+    const filters = { status: statusParam, severity: severityParam, type: typeParam, customerId, date, search };
+    await logActivity(req, user, {
+      action: "ALARMS_EXPORTED",
+      description: `Exported Alarm report (${format === "csv" ? "CSV" : "Excel"}) with ${alarms.length} alarm${alarms.length === 1 ? "" : "s"}`,
+      entityType: "Report",
+      metadata: {
+        reportType: "ALARMS",
+        format,
+        rowCount: alarms.length,
+        filters: Object.fromEntries(Object.entries(filters).filter(([, value]) => value && value !== "all")),
+      },
+    });
 
     const rows = alarms.map((a) => {
       const isDummyEpoch = a.forDate && a.forDate.getFullYear() <= 1970;
