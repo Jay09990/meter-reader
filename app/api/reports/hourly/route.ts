@@ -5,6 +5,7 @@ import {
   HourlyReportValidationError,
 } from "@/features/reports";
 import { logApi } from "@/lib/api-log";
+import { logActivity } from "@/lib/activity-log";
 import { getGaScope, requireApiUser, unauthorizedResponse } from "@/lib/auth-api";
 
 export async function GET(request: NextRequest) {
@@ -25,6 +26,22 @@ export async function GET(request: NextRequest) {
       gaId: getGaScope(user),
     });
     logApi("GET /api/reports/hourly → 200", { rows: report.rows.length });
+    const customerNames = [...new Set(report.rows.map((row) => row.customerName).filter(Boolean))];
+    const customerLabel = customerId === "all"
+      ? "all customers"
+      : customerNames.length === 1 ? customerNames[0] : `${customerId.split(",").filter(Boolean).length} customers`;
+    await logActivity(request, user, {
+      action: "REPORT_GENERATED",
+      description: `Generated Hourly Consumption report for ${customerLabel}, ${report.startDate} to ${report.endDate}`,
+      entityType: "Report",
+      metadata: {
+        reportType: "HOURLY_CONSUMPTION",
+        customerId,
+        startDate: report.startDate,
+        endDate: report.endDate,
+        rowCount: report.rows.length,
+      },
+    });
     return NextResponse.json(report);
   } catch (error) {
     if (error instanceof HourlyReportValidationError) {

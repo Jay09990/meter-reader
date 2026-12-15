@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { CustomerCategory, Prisma } from "@prisma/client";
 import { logApi } from "@/lib/api-log";
+import { logActivity } from "@/lib/activity-log";
 import { getGaScope, requireApiUser, unauthorizedResponse } from "@/lib/auth-api";
 
 export async function POST(req: NextRequest) {
@@ -25,6 +26,13 @@ export async function POST(req: NextRequest) {
       },
     });
     logApi("POST /api/customers → 201", { id: customer.id, name: customer.name });
+    await logActivity(req, user, {
+      action: "CUSTOMER_CREATED",
+      description: `Created customer "${customer.name}"`,
+      entityType: "Customer",
+      entityId: customer.id,
+      metadata: { name: customer.name, address: customer.address, gaId: customer.gaId },
+    });
     return NextResponse.json(customer, { status: 201 });
   } catch (err: unknown) {
     const message =

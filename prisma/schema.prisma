@@ -30,8 +30,33 @@ model User {
   createdAt    DateTime            @default(now())
   ga           GeographicalArea    @relation(fields: [gaId], references: [id], onDelete: Restrict)
   sessions     AuthSession[]
+  activityLogs ActivityLog[]
 
   @@index([gaId])
+}
+
+// Audit trail of sign-ins and user actions, readable only by administrators.
+// Actor fields are snapshotted so entries stay meaningful if a user changes or is removed.
+model ActivityLog {
+  id          String    @id @default(cuid())
+  userId      String?
+  username    String?
+  userRole    UserRole?
+  gaId        String?
+  action      String
+  success     Boolean   @default(true)
+  description String
+  entityType  String?
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
 }
 
 enum UserRole {

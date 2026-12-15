@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { logApi } from "@/lib/api-log";
+import { logActivity } from "@/lib/activity-log";
 import { requireAdminUser, unauthorizedResponse } from "@/lib/auth-api";
 
 export async function POST(req: NextRequest) {
@@ -21,6 +22,13 @@ export async function POST(req: NextRequest) {
       },
     });
     logApi("POST /api/gas → 201", { id: ga.id, name: ga.name });
+    await logActivity(req, user, {
+      action: "GA_CREATED",
+      description: `Created geographical area "${ga.name}"`,
+      entityType: "GeographicalArea",
+      entityId: ga.id,
+      metadata: { name: ga.name, code: ga.code, parentId: ga.parentId },
+    });
     return NextResponse.json(ga, { status: 201 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to create GA";

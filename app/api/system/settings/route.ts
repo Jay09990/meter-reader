@@ -6,6 +6,7 @@ import {
   updateSystemSettings,
 } from "@/features/system-capacity/service";
 import { logApi } from "@/lib/api-log";
+import { diffFields, logActivity } from "@/lib/activity-log";
 import { requireAdminUser, requireApiUser, unauthorizedResponse, isSameOriginRequest } from "@/lib/auth-api";
 
 // Reads and updates system-wide settings (capacity, alarm email, report schedule time).
@@ -106,7 +107,22 @@ export async function PATCH(req: NextRequest) {
       update.reportScheduleTime = time;
     }
 
+    const before = await getSystemSettings();
     const settings = await updateSystemSettings(update);
+    const changes = diffFields(
+      before as unknown as Record<string, unknown>,
+      settings as unknown as Record<string, unknown>,
+      ["maxMeterCapacity", "alarmNotificationEmail", "reportScheduleTime"],
+    );
+    if (Object.keys(changes).length > 0) {
+      await logActivity(req, user, {
+        action: "SETTINGS_UPDATED",
+        description: `Changed system settings (${Object.keys(changes).join(", ")})`,
+        entityType: "SystemSettings",
+        entityId: "singleton",
+        metadata: { changes },
+      });
+    }
     logApi("PATCH /api/system/settings → 200", { update });
     return NextResponse.json(settings);
   } catch (err: unknown) {
