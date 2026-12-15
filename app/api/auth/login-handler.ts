@@ -67,7 +67,7 @@ export async function handleLogin(request: NextRequest, adminOnly = false) {
     ? await verifyPassword(input.password, user.passwordHash)
     : (await hashPassword("invalid-login-padding"), false);
   if (!user || !passwordMatches || (adminOnly && user.role !== "ADMIN")) {
-    const reason = !user ? "unknown_account" : !passwordMatches ? "wrong_password" : "not_admin";
+    const reason = !user ? "unknown_account" : !passwordMatches ? "incorrect_credentials" : "not_admin";
     // Link the attempt to the targeted account when it exists, so admins can spot guessing.
     await logActivity(request, user ?? null, {
       action: "LOGIN_FAILED",
